@@ -728,12 +728,14 @@ std::string GameTextToUtf8(const char* text) {
         return {};
     }
     const int sourceLength = static_cast<int>(std::strlen(text));
-    const int wideLength = MultiByteToWideChar(CP_ACP, 0, text, sourceLength, nullptr, 0);
+    // FIX: Force GBK (CP936) instead of CP_ACP. Under Wine/Winlator CP_ACP is
+    // Windows-1252, which mangles the Chinese game's GBK text into mojibake.
+    const int wideLength = MultiByteToWideChar(CP936, 0, text, sourceLength, nullptr, 0);
     if (wideLength <= 0) {
         return std::string(text, sourceLength);
     }
     std::wstring wide(static_cast<size_t>(wideLength), L'\0');
-    MultiByteToWideChar(CP_ACP, 0, text, sourceLength, wide.data(), wideLength);
+    MultiByteToWideChar(CP936, 0, text, sourceLength, wide.data(), wideLength);
     const int utf8Length = WideCharToMultiByte(CP_UTF8, 0, wide.data(), wideLength,
                                                 nullptr, 0, nullptr, nullptr);
     if (utf8Length <= 0) {

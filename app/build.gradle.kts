@@ -15,7 +15,7 @@ val releaseSigningProperties = Properties().apply {
 
 android {
     namespace = "com.fnvds.companion"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.fnvds.companion"

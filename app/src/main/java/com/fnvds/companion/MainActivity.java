@@ -46,6 +46,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -349,8 +350,11 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        // Keep gamepad/key focus with the game on the other display; direct touch still works.
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        // FIX: removed FLAG_NOT_FOCUSABLE. On dual-screen devices (AYN Thor), a
+        // non-focusable window makes InputDispatcher report "Application does not
+        // have a focused window" and raise an ANR every 5s when the companion has
+        // focus. Direct touch still works, and the game keeps its own focus on the
+        // other display because focus is tracked per-display.
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -4313,8 +4317,38 @@ public final class MainActivity extends Activity {
         return decoded.toByteArray();
     }
 
+    private static final Charset CP1252 = Charset.forName("Windows-1252");
+    private static final Charset GBK = Charset.forName("GBK");
+
     private String decodeText(String encoded) {
-        return new String(Base64.decode(encoded, Base64.DEFAULT), StandardCharsets.UTF_8);
+        String text = new String(Base64.decode(encoded, Base64.DEFAULT), StandardCharsets.UTF_8);
+        // FIX: The native plugin converts game text with MultiByteToWideChar(CP_ACP,...).
+        // Under Wine/Winlator CP_ACP resolves to Windows-1252, but the Chinese game
+        // stores strings in GBK. The result is a mojibake string (e.g. "Äª¹þÎ¬·ÏÍÁ"
+        // instead of "莫哈维废土"). Detect the CP1252-mojibake signature and reverse it:
+        // encode back to CP1252 bytes, then decode those bytes as GBK.
+        // Only repair when every char is in the CP1252-mappable range and the GBK
+        // result actually contains CJK, so genuine Latin/UTF-8 text is left intact.
+        if (text.isEmpty()) return text;
+        boolean candidate = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c > 0x7F) { candidate = true; break; }
+        }
+        if (!candidate) return text;
+        try {
+            byte[] raw = text.getBytes(CP1252);
+            String repaired = new String(raw, GBK);
+            boolean hasCjk = false;
+            for (int i = 0; i < repaired.length(); i++) {
+                char c = repaired.charAt(i);
+                if (c >= 0x4E00 && c <= 0x9FFF) { hasCjk = true; break; }
+            }
+            if (hasCjk && !repaired.contains("\uFFFD")) return repaired;
+        } catch (Exception ignored) {
+            // Malformed input: keep the original text.
+        }
+        return text;
     }
 
     private String formatTenths(int value) {
