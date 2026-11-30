@@ -1,0 +1,17 @@
+services:
+  android-build:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: fnvds-android-build:latest
+    working_dir: /src
+    environment:
+      GRADLE_USER_HOME: /root/.gradle
+    volumes:
+      - .:/src
+      - gradle-cache:/root/.gradle
+    command: >
+      bash -c "chmod +x ./gradlew && ./gradlew assembleDebug --no-daemon"
+
+volumes:
+  gradle-cache:
